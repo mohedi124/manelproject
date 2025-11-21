@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de Fiches Outils IA - Cadres Croisés</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .gradient-header { background: linear-gradient(90deg, #0052cc 0%, #003366 100%); }
+
+        .tool-selector-wrapper {
+            background: #f0f9ff;
+            border-bottom: 2px solid #0052cc;
+            padding: 1rem;
+        }
+
+        .dynamic-row { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .score-badge { transition: all 0.5s ease-out; cursor: help; }
+        .modal-overlay { background-color: rgba(0, 0, 0, 0.5); backdrop-filter: blur(2px); }
+
+        .doc-sidebar { background: #f8fafc; border-right: 1px solid #e2e8f0; }
+        .doc-nav-item { 
+            display: block; padding: 8px 12px; margin-bottom: 4px; border-radius: 6px; 
+            cursor: pointer; transition: all 0.2s; font-size: 0.9rem; color: #475569;
+        }
+        .doc-nav-item:hover { background: #e2e8f0; color: #1e293b; }
+        .doc-nav-item.active { background: #eff6ff; color: #2563eb; font-weight: 600; border-left: 3px solid #2563eb; }
+        
+        .res-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; text-decoration: none; transition: background 0.2s; }
+        .res-badge:hover { opacity: 0.8; }
+        .res-link { background: #e0f2fe; color: #0284c7; }
+        .res-file { background: #ffedd5; color: #c2410c; }
+        .res-note { background: #f3f4f6; color: #4b5563; }
+
+        .ranking-score-badge {
+            min-width: 40px; text-align: center; font-weight: 700; border-radius: 4px; padding: 2px 6px; font-size: 0.8rem;
+        }
+        .score-high { background-color: #d1fae5; color: #059669; } /* Green */
+        .score-medium { background-color: #fef3c7; color: #d97706; } /* Yellow */
+        .score-low { background-color: #fee2e2; color: #dc2626; } /* Red */
+
+
+        @media print {
+            body * { visibility: hidden; }
+            body, html, #mainWrapper { background: white !important; height: auto !important; overflow: visible !important; width: 100% !important; display: block !important; }
+            #previewContainer, #previewContainer * { visibility: visible; }
+            #previewContainer { position: absolute; left: 0; top: 0; width: 100% !important; background: transparent !important; display: block !important; }
+            #cardPreview { width: 100% !important; max-width: 100% !important; box-shadow: none !important; border: none !important; }
+            #inputPanel, header, .tool-selector-wrapper, .modal-overlay { display: none !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            button { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 h-screen flex flex-col">
+
+    <header class="gradient-header text-white p-4 shadow-md flex justify-between items-center shrink-0">
+        <div class="flex items-center gap-3">
+            <i class="fas fa-layer-group text-2xl"></i>
+            <div>
+                <h1 class="text-xl font-bold">Matrice Cadres Croisés</h1>
+                <p class="text-xs opacity-80">Alignement CPU (Pédagogie) & MES (Littératie IA)</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <!-- Boutons de gestion -->
+            <button onclick="exportData()" class="bg-green-500 hover:bg-green-600 text-white px-3 py-2 rounded text-sm transition mr-1" title="Sauvegarder (JSON)">
+                <i class="fas fa-download mr-1"></i> Sauvegarder
+            </button>
+            <label class="bg-yellow-500 hover:bg-yellow-600 text-white px-3 py-2 rounded text-sm transition mr-2 cursor-pointer" title="Importer (JSON)">
+                <i class="fas fa-upload mr-1"></i> Importer
+                <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(this)">
+            </label>
+
+            <div class="h-6 w-px bg-white/30 mx-1"></div>
+
+            <button onclick="openRankingModal()" class="bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-2 rounded text-sm transition mr-1" title="Afficher le classement des outils">
+                 <i class="fas fa-trophy mr-1"></i> Classement (Top 3)
+            </button>
+
+            <button onclick="openFrameworks()" class="bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded text-sm transition mr-1" title="Consulter les référentiels">
+                <i class="fas fa-book"></i>
+            </button>
+            <button onclick="openAbout()" class="bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded text-sm transition mr-1" title="Guide & À propos">
+                <i class="fas fa-info-circle"></i>
+            </button>
+            <button onclick="copyAsMarkdown()" class="bg-white/20 hover:bg-white/30 text-white px-4 py-2 rounded text-sm transition flex items-center gap-2">
+                <i class="fas fa-copy text-xs"></i>
+                <span id="copyBtnLabel">Copier</span>
+            </button>
+            <button onclick="window.print()" class="bg-white/20 hover:bg-white/30 text-white px-4 py-2 rounded text-sm transition">
+                <i class="fas fa-print"></i>
+            </button>
+        </div>
+    </header>
+
+    <div id="mainWrapper" class="flex flex-1 overflow-hidden">
+        
+        <div id="inputPanel" class="w-1/2 flex flex-col border-r border-gray-200 bg-white">
+            <div class="tool-selector-wrapper shrink-0">
+                <label class="block text-sm font-bold text-blue-900 mb-1 uppercase tracking-wide">
+                    <i class="fas fa-search mr-1"></i> Sélectionner l'outil à éditer
+                </label>
+                <div class="flex gap-2">
+                    <select id="globalToolSelector" class="flex-1 p-2 border-2 border-blue-200 rounded font-semibold text-gray-700 focus:border-blue-500 focus:ring-0 outline-none" onchange="switchTool(this.value)">
+                    </select>
+                    <button onclick="openManager()" class="bg-blue-100 hover:bg-blue-200 text-blue-800 px-3 rounded border border-blue-300 transition" title="Gérer la liste">
+                        <i class="fas fa-cog"></i>
+                    </button>
+                </div>
+                <div class="flex justify-between mt-2 text-xs text-gray-500">
+                    <span id="currentSheetId">Fiche #1.01</span>
+                    <span>Sauvegarde automatique active</span>
+                </div>
+            </div>
+
+            <div class="p-6 overflow-y-auto flex-1">
+                <h2 class="text-lg font-semibold mb-4 text-blue-800 border-b pb-2">1. Informations sur l'Outil</h2>
+                
+                <div class="space-y-4 mb-8">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Nom de l'outil</label>
+                        <input type="text" id="toolName" class="w-full border rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none font-bold bg-gray-50" oninput="saveAndPreview()">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Description brève</label>
+                        <textarea id="toolDesc" rows="2" class="w-full border rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none" oninput="saveAndPreview()"></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Type d'outil</label>
+                            <select id="toolType" class="w-full border rounded p-2" onchange="saveAndPreview()">
+                                <option>LLM Généraliste</option>
+                                <option>Recherche & Analyse Scientifique</option>
+                                <option>Création Visuelle/Audio</option>
+                                <option>Questionnement/Évaluation</option>
+                                <option>Correction/Rédaction</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Niveau</label>
+                            <select id="toolLevel" class="w-full border rounded p-2" onchange="saveAndPreview()">
+                                <option value="Novice">Novice (Facile)</option>
+                                <option value="Intermédiaire">Intermédiaire</option>
+                                <option value="Avancé">Avancé (Expert)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">URL d'accès</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="toolUrl" class="flex-1 border rounded p-2 text-xs focus:ring-2 focus:ring-blue-500 outline-none" oninput="saveAndPreview()">
+                                <button onclick="openResourceModal('url', 'URL')" class="bg-gray-100 hover:bg-blue-100 text-gray-600 hover:text-blue-600 border px-3 rounded" title="Ajouter lien/doc"><i class="far fa-folder-open"></i></button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Coût</label>
+                                <div class="flex gap-2">
+                                    <select id="toolCost" class="flex-1 border rounded p-2 text-sm w-full" onchange="saveAndPreview()">
+                                        <option value="Freemium">Freemium</option>
+                                        <option value="Gratuit">Gratuit</option>
+                                        <option value="Payant">Payant</option>
+                                        <option value="Licence inst.">Licence inst.</option>
+                                    </select>
+                                    <button onclick="openResourceModal('cost', 'Coût')" class="bg-gray-100 hover:bg-blue-100 text-gray-600 hover:text-blue-600 border px-2 rounded"><i class="far fa-folder-open"></i></button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Données</label>
+                                <div class="flex gap-2">
+                                    <select id="toolData" class="flex-1 border rounded p-2 text-sm w-full" onchange="saveAndPreview()">
+                                        <option value="Standard">Standard</option>
+                                        <option value="Élevée">Élevée</option>
+                                        <option value="À risque">À risque</option>
+                                        <option value="À vérifier">À vérifier</option>
+                                    </select>
+                                    <button onclick="openResourceModal('dataProt', 'Données')" class="bg-gray-100 hover:bg-blue-100 text-gray-600 hover:text-blue-600 border px-2 rounded"><i class="far fa-folder-open"></i></button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Accès Inst.</label>
+                                <div class="flex gap-2">
+                                    <select id="toolInstAccess" class="flex-1 border rounded p-2 text-sm w-full" onchange="saveAndPreview()">
+                                        <option value="À vérifier">À vérifier</option>
+                                        <option value="Oui (Compte)">Oui (Compte)</option>
+                                        <option value="Perso">Perso</option>
+                                        <option value="Non">Non</option>
+                                    </select>
+                                    <button onclick="openResourceModal('instAccess', 'Accès')" class="bg-gray-100 hover:bg-blue-100 text-gray-600 hover:text-blue-600 border px-2 rounded"><i class="far fa-folder-open"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-between items-center mb-4 border-b pb-2">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-lg font-semibold text-green-800">2. Croisement Pédagogique (CPU)</h2>
+                        <button onclick="openFrameworks('cpu')" class="text-xs text-gray-400 hover:text-blue-600" title="Aide CPU"><i class="fas fa-question-circle"></i></button>
+                    </div>
+                    <button onclick="addCpuRow()" class="text-xs bg-green-100 hover:bg-green-200 text-green-800 px-2 py-1 rounded transition">
+                        <i class="fas fa-plus mr-1"></i> Ajouter
+                    </button>
+                </div>
+                <div id="cpuListContainer" class="space-y-4 mb-8"></div>
+
+                <div class="flex justify-between items-center mb-4 border-b pb-2">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-lg font-semibold text-purple-800">3. Croisement Littératie IA (MES)</h2>
+                        <button onclick="openFrameworks('mes')" class="text-xs text-gray-400 hover:text-blue-600" title="Aide MES"><i class="fas fa-question-circle"></i></button>
+                    </div>
+                    <button onclick="addMesRow()" class="text-xs bg-purple-100 hover:bg-purple-200 text-purple-800 px-2 py-1 rounded transition">
+                        <i class="fas fa-plus mr-1"></i> Ajouter
+                    </button>
+                </div>
+                <div id="mesListContainer" class="space-y-4 mb-8"></div>
+
+            </div>
+        </div>
+
+        <div id="previewContainer" class="w-1/2 bg-gray-100 p-8 overflow-y-auto flex items-start justify-center">
+            <div class="bg-white shadow-xl rounded-lg w-full max-w-lg overflow-hidden border border-gray-200 relative" id="cardPreview">
+                
+                <div class="absolute top-0 right-0 mt-4 mr-4 z-10 bg-white rounded-full shadow-lg p-1 flex flex-col items-center justify-center w-16 h-16 border-4 score-badge" id="scoreBadgeBorder" style="border-color: #e5e7eb;" title="Détail du calcul">
+                    <span class="text-[10px] uppercase font-bold text-gray-500">Qualité</span>
+                    <span class="text-xl font-extrabold text-gray-800 leading-none" id="scoreValue">0</span>
+                </div>
+
+                <div class="bg-blue-900 text-white p-6 relative">
+                    <div class="absolute top-4 left-4 text-blue-300 text-[10px] font-mono" id="prevSheetId">#1.01</div>
+                    <div class="pr-16"> 
+                        <h2 class="text-3xl font-bold mb-1 mt-4" id="prevName">Outil</h2>
+                        <div class="mb-2">
+                             <span class="bg-blue-800/50 text-blue-100 text-[10px] uppercase font-bold px-2 py-0.5 rounded tracking-wider" id="prevType">Type d'outil</span>
+                        </div>
+                    </div>
+                    <p class="text-blue-100 italic text-sm mb-4" id="prevDesc">Description...</p>
+                    <div class="flex flex-wrap gap-2 items-center">
+                        <span class="bg-yellow-400 text-blue-900 text-xs font-bold px-2 py-1 rounded" id="prevLevel">Novice</span>
+                        <span class="text-xs text-blue-100" id="prevUrlLine">URL : <span class="underline decoration-dotted" id="prevUrlText">—</span></span>
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-6">
+                    <div class="flex gap-4">
+                        <div class="flex-shrink-0 mt-1"><div class="w-8 h-8 bg-green-100 text-green-600 rounded-full flex items-center justify-center"><i class="fas fa-chalkboard-teacher"></i></div></div>
+                        <div class="w-full">
+                            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Cible Enseignant (CPU)</h4>
+                            <div id="prevCpuContainer" class="space-y-4"></div>
+                        </div>
+                    </div>
+                    <hr class="border-gray-100">
+                    <div class="flex gap-4">
+                        <div class="flex-shrink-0 mt-1"><div class="w-8 h-8 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center"><i class="fas fa-brain"></i></div></div>
+                        <div class="w-full">
+                            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Cible Littératie IA (MES)</h4>
+                            <div id="prevMesContainer" class="space-y-4"></div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 rounded p-4 border border-gray-200 mt-4">
+                        <ul class="text-xs text-gray-600 space-y-2 list-none" id="criteriaList"></ul>
+                        <div class="mt-2 pt-2 border-t border-gray-200 text-[10px] text-gray-400 text-right italic">
+                            Indice calculé sur critères techniques & richesse du croisement.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="frameworksModal" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden">
+            <div class="flex border-b">
+                <div class="w-64 p-4 bg-gray-100 border-r flex items-center"><h3 class="font-bold text-gray-700"><i class="fas fa-book mr-2"></i>Documents</h3></div>
+                <div class="flex-1 p-4 flex justify-between items-center bg-white">
+                    <div class="flex gap-4">
+                        <button onclick="showDoc('cpu')" id="tab-cpu" class="font-bold text-gray-500 hover:text-blue-600 border-b-2 border-transparent px-2 pb-1">Référentiel CPU</button>
+                        <button onclick="showDoc('mes')" id="tab-mes" class="font-bold text-gray-500 hover:text-blue-600 border-b-2 border-transparent px-2 pb-1">Littératie IA (MES)</button>
+                    </div>
+                    <button onclick="closeFrameworks()" class="text-gray-400 hover:text-red-500 text-xl">&times;</button>
+                </div>
+            </div>
+            <div class="flex flex-1 overflow-hidden">
+                <div class="w-64 bg-gray-50 border-r overflow-y-auto p-4 doc-sidebar" id="docNav"></div>
+                <div class="flex-1 overflow-y-auto p-8 bg-white text-gray-800 leading-relaxed" id="docContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="aboutModal" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-6 border-b bg-gradient-to-r from-blue-900 to-blue-800 text-white flex justify-between items-center shrink-0">
+                <div>
+                    <h3 class="font-bold text-2xl"><i class="fas fa-layer-group mr-2"></i>Matrice Cadres Croisés</h3>
+                    <p class="text-blue-200 text-sm mt-1">Outil d'aide à la qualification pédagogique et éthique des outils IA</p>
+                </div>
+                <button onclick="closeAbout()" class="text-white/80 hover:text-white text-3xl leading-none">&times;</button>
+            </div>
+            <div class="p-8 overflow-y-auto flex-1 space-y-8 text-gray-700">
+                <section>
+                    <div class="flex items-start gap-4">
+                        <div class="bg-blue-100 p-3 rounded-full text-blue-600"><i class="fas fa-bullseye text-xl"></i></div>
+                        <div>
+                            <h4 class="text-xl font-bold text-gray-800 mb-2">Objectif de l'application</h4>
+                            <p class="leading-relaxed">
+                                Cette application autonome permet aux <strong>conseillers pédagogiques et enseignants</strong> de créer, gérer et partager des fiches d'analyse d'outils d'intelligence artificielle. 
+                                Elle croise deux référentiels complémentaires pour offrir une vision holistique :
+                            </p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                                <div class="bg-green-50 border border-green-100 p-4 rounded">
+                                    <h5 class="font-bold text-green-800 mb-1">Référentiel CPU</h5>
+                                    <p class="text-sm text-gray-600">"Quelle compétence enseignante cet outil soutient-il ?" (ex: Planification C1, Évaluation C4).</p>
+                                </div>
+                                <div class="bg-purple-50 border border-purple-100 p-4 rounded">
+                                    <h5 class="font-bold text-purple-800 mb-1">Référentiel MES</h5>
+                                    <p class="text-sm text-gray-600">"Quelle littératie IA développe-t-il chez l'étudiant ?" (ex: Pensée critique, Éthique).</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <hr>
+                <section>
+                    <div class="flex items-start gap-4">
+                        <div class="bg-yellow-100 p-3 rounded-full text-yellow-600"><i class="fas fa-star text-xl"></i></div>
+                        <div class="w-full">
+                            <h4 class="text-xl font-bold text-gray-800 mb-2">Comprendre le Score de Qualité</h4>
+                            <p class="mb-4 text-sm">Le score sur 100 est calculé en temps réel pour valoriser les outils éthiques et pédagogiquement riches.</p>
+                            <div class="bg-gray-50 rounded-lg border border-gray-200 p-5">
+                                <h5 class="font-bold text-gray-700 mb-3 border-b pb-2">Algorithme de calcul</h5>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+                                    <div>
+                                        <span class="font-bold text-blue-600 block mb-1">A. Critères Techniques (Max 40 pts)</span>
+                                        <ul class="list-disc list-inside space-y-1 text-gray-600 ml-1">
+                                            <li><strong>Données (20 pts)</strong> : Élevée (+20), Standard (+10).</li>
+                                            <li><strong>Accès (10 pts)</strong> : Institutionnel (+10), Perso (+5).</li>
+                                            <li><strong>Coût (10 pts)</strong> : Gratuit/Licence (+10), Freemium (+5).</li>
+                                        </ul>
+                                    </div>
+                                    <div>
+                                        <span class="font-bold text-purple-600 block mb-1">B. Richesse (Max 60 pts)</span>
+                                        <ul class="list-disc list-inside space-y-1 text-gray-600 ml-1">
+                                            <li>Chaque compétence CPU renseignée = <strong>+10 pts</strong></li>
+                                            <li>Chaque littératie MES renseignée = <strong>+10 pts</strong></li>
+                                            <li><span class="bg-yellow-100 text-yellow-800 px-1 rounded font-bold text-xs">BONUS SYNERGIE x1.5</span> si l'outil mobilise à la fois CPU et MES.</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div class="mt-6 bg-white p-4 rounded border border-gray-300 shadow-sm">
+                                    <h6 class="font-bold text-sm text-gray-800 mb-2"><i class="fas fa-calculator mr-2"></i>Cas Illustratif : Outil "ChatPDF"</h6>
+                                    <div class="flex flex-col gap-2 text-xs">
+                                        <div class="flex justify-between items-center border-b border-dashed pb-1">
+                                            <span>1. Freemium (5) + Données Standard (10) + Accès Perso (5)</span>
+                                            <span class="font-mono font-bold">20 pts</span>
+                                        </div>
+                                        <div class="flex justify-between items-center border-b border-dashed pb-1">
+                                            <span>2. Contenu : "C6 Numérique" (10) + "Pensée Critique" (10) = 20 pts</span>
+                                            <span class="font-mono text-gray-400">20 pts</span>
+                                        </div>
+                                        <div class="flex justify-between items-center border-b border-dashed pb-1">
+                                            <span>3. Bonus Synergie (CPU + MES) : 20 x 1.5</span>
+                                            <span class="font-mono font-bold text-green-600">+30 pts</span>
+                                        </div>
+                                        <div class="flex justify-between items-center pt-1 bg-gray-50 px-2 rounded">
+                                            <span class="font-bold text-sm">SCORE FINAL</span>
+                                            <span class="font-bold text-lg text-blue-900">50 / 100</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <hr>
+                <section>
+                    <div class="flex items-start gap-4">
+                        <div class="bg-green-100 p-3 rounded-full text-green-600"><i class="fas fa-graduation-cap text-xl"></i></div>
+                        <div class="w-full">
+                            <h4 class="xl font-bold text-gray-800 mb-4">Guide d'utilisation</h4>
+                            <div class="space-y-6">
+                                <div class="flex gap-4">
+                                    <div class="flex flex-col items-center">
+                                        <div class="w-8 h-8 rounded-full bg-gray-800 text-white flex items-center justify-center font-bold text-sm">1</div>
+                                        <div class="h-full w-0.5 bg-gray-200 my-1"></div>
+                                    </div>
+                                    <div>
+                                        <h5 class="font-bold text-gray-800">Naviguer et Mettre à jour</h5>
+                                        <p class="text-sm text-gray-600 mb-2">Utilisez le <strong>menu déroulant</strong> en haut à gauche pour changer d'outil. Les fiches se sauvegardent <strong>automatiquement</strong> dès que vous tapez (sauvegarde locale).</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-4">
+                                    <div class="flex flex-col items-center">
+                                        <div class="w-8 h-8 rounded-full bg-gray-800 text-white flex items-center justify-center font-bold text-sm">2</div>
+                                        <div class="h-full w-0.5 bg-gray-200 my-1"></div>
+                                    </div>
+                                    <div>
+                                        <h5 class="font-bold text-gray-800">Gérer la bibliothèque</h5>
+                                        <p class="text-sm text-gray-600 mb-2">Cliquez sur l'icône <span class="inline-block bg-blue-100 text-blue-800 px-1 rounded"><i class="fas fa-cog"></i></span> pour ajouter vos propres outils ou supprimer ceux existants.</p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-4">
+                                    <div class="flex flex-col items-center">
+                                        <div class="w-8 h-8 rounded-full bg-gray-800 text-white flex items-center justify-center font-bold text-sm">3</div>
+                                        <div class="h-full w-0.5 bg-gray-200 my-1"></div>
+                                    </div>
+                                    <div>
+                                        <h5 class="font-bold text-gray-800">Déposer des ressources</h5>
+                                        <p class="text-sm text-gray-600 mb-2">
+                                            À côté de chaque critère (URL, Coût, Données), cliquez sur le dossier <span class="inline-block bg-gray-100 text-gray-600 border px-1 rounded"><i class="far fa-folder-open"></i></span> pour lier des documents, notes ou politiques.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-4">
+                                    <div class="flex flex-col items-center">
+                                        <div class="w-8 h-8 rounded-full bg-gray-800 text-white flex items-center justify-center font-bold text-sm">4</div>
+                                    </div>
+                                    <div>
+                                        <h5 class="font-bold text-gray-800">Sauvegarde et Importation</h5>
+                                        <p class="text-sm text-gray-600 mb-2">
+                                            Utilisez les boutons <strong>Sauvegarder (JSON)</strong> et <strong>Importer</strong> dans l'en-tête pour conserver vos données entre les sessions ou transférer votre travail sur une autre machine.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+            <div class="p-4 bg-gray-50 border-t flex justify-end">
+                <button onclick="closeAbout()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2 rounded shadow transition transform hover:scale-105">
+                    J'ai compris, accéder à l'outil
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toolManagerModal" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
+                <h3 class="font-bold text-lg text-blue-900">Gérer la liste</h3>
+                <button onclick="closeManager()" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1" id="managerContent"></div>
+            <div class="p-4 border-t bg-gray-50 rounded-b-lg flex justify-between">
+                <button onclick="resetLibrary()" class="text-xs text-red-600 hover:text-red-800 underline">Réinitialiser la bibliothèque</button>
+                <button onclick="closeManager()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="resourceModal" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-lg flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-blue-50 rounded-t-lg">
+                <h3 class="font-bold text-blue-900" id="resModalTitle">Ressources</h3>
+                <button onclick="closeResourceModal()" class="text-gray-400 hover:text-gray-700">&times;</button>
+            </div>
+            <div class="p-6 flex-1">
+                <div id="existingResources" class="space-y-2 mb-4"></div>
+                <div class="bg-gray-50 p-3 rounded border border-gray-200">
+                    <h4 class="text-xs font-bold text-gray-500 mb-2 uppercase">Ajouter</h4>
+                    <div class="space-y-2">
+                        <select id="newResType" class="w-full border rounded p-1 text-sm">
+                            <option value="link">Lien Web</option>
+                            <option value="file">Fichier</option>
+                            <option value="note">Note</option>
+                        </select>
+                        <input type="text" id="newResLabel" placeholder="Titre" class="w-full border rounded p-1 text-sm">
+                        <input type="text" id="newResValue" placeholder="URL/Texte" class="w-full border rounded p-1 text-sm">
+                        <button onclick="addResource()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-1 rounded text-sm font-medium mt-1">Ajouter</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale de Classement -->
+    <div id="rankingModal" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-indigo-600 rounded-t-lg text-white">
+                <h3 class="font-bold text-lg"><i class="fas fa-trophy mr-2"></i>Classement des outils (Top 3 par Catégorie)</h3>
+                <button onclick="closeRankingModal()" class="text-white/80 hover:text-white text-xl">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-6" id="rankingContent">
+                <!-- Le contenu sera généré par JavaScript -->
+                <p class="text-gray-500 text-center col-span-full">Chargement du classement...</p>
+            </div>
+            <div class="p-4 border-t bg-gray-50 rounded-b-lg flex justify-end">
+                <button onclick="closeRankingModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DONNÉES DES DOCUMENTS (Frameworks) ---
+        const docsData = {
+            cpu: [
+                { id: 'c1', title: 'C1 Planification pédagogique', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C1 Planification pédagogique</h2><p class="mb-2 italic">Planifier un cours en fonction des apprentissages visés et des visées du programme.</p><h4 class="font-bold mt-4">Exigences de qualité</h4><ul class="list-disc list-inside text-sm mb-4"><li>Favoriser la réussite et le bien-être.</li><li>S\'appuyer sur des données de recherche.</li><li>Considérer les savoirs didactiques.</li></ul><h4 class="font-bold">Apprentissages incontournables</h4><ul class="list-disc list-inside text-sm"><li>1.1 Rédiger les apprentissages visés (Taxonomies).</li><li>1.2 Planifier les séquences (Design pédagogique, alignement).</li><li>1.3 Organiser les contenus (Ressources, ENA).</li><li>1.4 Favoriser la motivation et l\'engagement.</li><li>1.5 Situer le cours dans son contexte programme.</li></ul>' },
+                { id: 'c2', title: 'C2 Conception pédagogique', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C2 Conception pédagogique</h2><p class="mb-2 italic">Concevoir les activités et les évaluations pour l\'apprentissage.</p><h4 class="font-bold mt-4">Exigences de qualité</h4><ul class="list-disc list-inside text-sm mb-4"><li>Mobiliser le numérique pour la collaboration et la production.</li><li>Assurer pertinence, utilisabilité et accessibilité.</li></ul><h4 class="font-bold">Apprentissages incontournables</h4><ul class="list-disc list-inside text-sm"><li>2.1 Élaborer les activités d\'enseignement (Microdesign, scénario).</li><li>2.2 Élaborer les activités d\'évaluation (Fonctions diagnostique/formative/sommative).</li><li>2.3 Élaborer les activités d\'encadrement (Proactif/Réactif).</li><li>2.4 Intégrer des applications pratiques (Authenticité).</li><li>2.5 Exploiter les outils et médias.</li></ul>' },
+                { id: 'c3', title: 'C3 Intervention pédagogique', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C3 Intervention pédagogique</h2><p class="mb-2 italic">Réaliser les activités d\'apprentissage et d\'enseignement.</p><h4 class="font-bold mt-4">Contexte</h4><p class="text-sm mb-2">Formation en personne, à distance, comodale ou hybride.</p><h4 class="font-bold">Apprentissages incontournables</h4><ul class="list-disc list-inside text-sm"><li>3.1 Réaliser un exposé magistral interactif.</li><li>3.2 Animer des activités participatives.</li><li>3.3 Gérer sa classe (Climat propice).</li><li>3.4 Interagir avec les étudiants (Feedback, soutien relationnel).</li><li>3.5 Adopter une démarche réflexive.</li></ul>' },
+                { id: 'c4', title: 'C4 Évaluation', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C4 Évaluation</h2><p class="mb-2 italic">Réaliser les activités d\'évaluation pour l\'apprentissage.</p><h4 class="font-bold mt-4">Exigences</h4><ul class="list-disc list-inside text-sm mb-4"><li>Rétroactions riches et rapides.</li><li>Respect des cadres réglementaires.</li><li>Bienveillance et empathie.</li></ul><h4 class="font-bold">Apprentissages incontournables</h4><ul class="list-disc list-inside text-sm"><li>4.1 Communiquer clairement les attentes.</li><li>4.2 Mesures d\'encadrement (Préparation, disponibilité).</li><li>4.3 Superviser les activités.</li><li>4.4 Analyser les productions (Grilles, critères).</li><li>4.5 Poser un jugement.</li><li>4.6 Formuler des rétroactions.</li></ul>' },
+                { id: 'c5', title: 'C5 Collaboration', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C5 Collaboration</h2><p class="mb-2 italic">Collaborer avec l\'équipe enseignante dans une perspective programme.</p><ul class="list-disc list-inside text-sm"><li>5.1 Approche-programme vs Approche-cours.</li><li>5.2 Engagement dans la vie pédagogique.</li><li>5.3 Coordination des actions.</li><li>5.4 Réflexion sur la collaboration.</li></ul>' },
+                { id: 'c6', title: 'C6 Numérique', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C6 Numérique</h2><p class="mb-2 italic">Intégrer le numérique pour l\'apprentissage de manière éthique et innovante.</p><ul class="list-disc list-inside text-sm"><li>6.1 Habiletés technologiques (Bureautique, ENA).</li><li>6.2 Potentiel pédagogique du numérique.</li><li>6.3 Innovation (IA, réalité virtuelle).</li><li>6.4 Littératie numérique (Données, IA).</li><li>6.5 Citoyenneté numérique des étudiants.</li></ul>' },
+                { id: 'c7', title: 'C7 Encadrement Recherche', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C7 Encadrement Recherche</h2><p class="mb-2 italic">Encadrer mémoires, thèses et travaux aux cycles supérieurs.</p><ul class="list-disc list-inside text-sm"><li>7.1 Soutenir l\'esprit scientifique et créatif.</li><li>7.2 Former aux pratiques de recherche (Méthodes, éthique, rédaction).</li><li>7.3 Soutenir la progression (Financement, gestion temps).</li><li>7.4 Diffusion et transfert de connaissances.</li><li>7.5 Posture bienveillante.</li></ul>' },
+                { id: 'c9', title: 'C9 Gestion Programme', content: '<h2 class="text-2xl font-bold text-green-800 mb-4">C9 Gestion Programme</h2><p class="mb-2 italic">Gérer un projet de création ou révision de programme.</p><ul class="list-disc list-inside text-sm"><li>Planification, analyse de marché, élaboration des visées, organisation du parcours, encadrement des plans-cadres.</li></ul>' }
+            ],
+            mes: [
+                { id: 'm1', title: '1. Agentivité Humaine', content: '<h2 class="text-2xl font-bold text-purple-800 mb-4">Domaine 1 : Agentivité Humaine</h2><p class="mb-4">Capacité d\'agir et de garder le contrôle face à l\'IA.</p><h4 class="font-bold text-lg border-b pb-1">Aspects</h4><ul class="list-disc list-inside mb-4"><li><strong>Agentivité humaine :</strong> Décider de recourir ou non à l\'IA, garder le contrôle humain sur la décision finale.</li><li><strong>Régulation émotionnelle :</strong> Gérer ses réactions (enthousiasme, peur, dépendance) face à l\'IA.</li><li><strong>Sentiment d’efficacité personnelle :</strong> Maintenir une confiance réaliste en ses propres capacités.</li></ul><h4 class="font-bold text-lg border-b pb-1">Progression</h4><div class="grid grid-cols-4 gap-2 text-xs text-center mt-2"><div class="bg-purple-50 p-2 rounded">COMPRENDRE<br>Identifier les risques de l\'automatisation.</div><div class="bg-purple-50 p-2 rounded">UTILISER<br>Utiliser l\'IA en gardant le jugement humain.</div><div class="bg-purple-50 p-2 rounded">ANALYSER<br>Détecter les situations compromettant l\'agentivité.</div><div class="bg-purple-50 p-2 rounded">CRÉER<br>Concevoir des protocoles d\'usage préservant l\'humain.</div></div>' },
+                { id: 'm2', title: '2. Éthique', content: '<h2 class="text-2xl font-bold text-purple-800 mb-4">Domaine 2 : Éthique</h2><p class="mb-4">Principes guidant l\'usage, la conception et la réglementation.</p><h4 class="font-bold text-lg border-b pb-1">Aspects</h4><ul class="list-disc list-inside mb-4"><li><strong>Usages de l’IA :</strong> Responsabilité des utilisateurs, protection de la vie privée, prévention des biais.</li><li><strong>Conception de l’IA :</strong> Transparence, explicabilité, inclusion, durabilité (IA verte).</li><li><strong>Réglementation de l’IA :</strong> Conformité aux cadres légaux (droits d\'auteur, RGPD).</li></ul><h4 class="font-bold text-lg border-b pb-1">Thèmes essentiels</h4><p class="text-sm">Respect des personnes, Intégrité intellectuelle, Inclusion et équité, Durabilité environnementale.</p>' },
+                { id: 'm3', title: '3. Pensée Critique', content: '<h2 class="text-2xl font-bold text-purple-800 mb-4">Domaine 3 : Pensée Critique</h2><p class="mb-4">Capacité à évaluer et questionner l\'IA.</p><h4 class="font-bold text-lg border-b pb-1">Aspects</h4><ul class="list-disc list-inside mb-4"><li><strong>Autoréflexion :</strong> Questionner ses propres usages, besoins et intentions.</li><li><strong>Réflexion éthique (critique) :</strong> Évaluer la fiabilité des résultats (hallucinations, biais), comparer intelligence humaine vs artificielle.</li></ul><h4 class="font-bold text-lg border-b pb-1">Application</h4><p class="text-sm">Vérifier les sources, croiser les informations, ne pas anthropomorphiser l\'outil.</p>' },
+                { id: 'm4', title: '4. Fondements Techniques', content: '<h2 class="text-2xl font-bold text-purple-800 mb-4">Domaine 4 : Fondements Techniques</h2><p class="mb-4">Comprendre le fonctionnement sous-jacent.</p><h4 class="font-bold text-lg border-b pb-1">Aspects</h4><ul class="list-disc list-inside mb-4"><li><strong>Domaine général de l’IA :</strong> Définition, concepts fondamentaux, IA étroite vs générale.</li><li><strong>Données :</strong> Qualité, biais, entraînement, nettoyage.</li><li><strong>Apprentissage machine :</strong> Supervisé vs non-supervisé, réseaux de neurones, "boîte noire".</li><li><strong>Architecture d’un modèle d’IA :</strong> Modèles de langage (LLM), transformeurs, RAG (Génération Augmentée par Récupération).</li></ul>' },
+                { id: 'm5', title: '5. Usages en Contexte', content: '<h2 class="text-2xl font-bold text-purple-800 mb-4">Domaine 5 : Usages en Contexte</h2><p class="mb-4">Articuler intentions, fonctionnalités et retombées.</p><h4 class="font-bold text-lg border-b pb-1">Aspects</h4><ul class="list-disc list-inside mb-4"><li><strong>Intentions :</strong> Pourquoi utiliser l\'IA ? (Apprentissage, productivité, créativité).</li><li><strong>Fonctionnalités d’IA :</strong> Génération de texte, image, code, résumé, traduction.</li><li><strong>Retombées souhaitées :</strong> Gains (temps, qualité) vs Pertes (compétences, cognition).</li></ul><h4 class="font-bold text-lg border-b pb-1">Exemple</h4><p class="text-sm">Utiliser l\'IA pour un remue-méninge (Fonctionnalité) afin de débloquer la créativité (Intention) tout en vérifiant la pertinence des idées (Retombée).</p>' }
+            ]
+        };
+
+        // --- DONNÉES ET ÉTAT DE L'APPLICATION ---
+        const defaultToolsLibrary = {
+            "Priorité 1 : Grands joueurs (LLM)": ["NotebookLM", "ChatGPT", "Google Gemini", "Copilot", "Perplexity", "Mistral", "Claude", "Poe"],
+            "Priorité 2 : Recherche Scientifique": ["Consensus", "Elicit", "Research Rabbit", "Semantic Scholar", "Undermind", "Scispace", "QDA / Autre", "R / Python"],
+            "Priorité 3 : Audio, Visuel, Graphique": ["Beautiful.ai", "Canvas", "DALL-E", "HeyGen", "Suno", "Sora", "Veo", "ElevenLabs", "ELAI", "Nano banana", "Clipchamp"],
+            "Questionnement & Autres": ["Panopto", "Wooclap", "Adobe", "AWS", "Kialo", "Comparaia", "Antidote"]
+        };
+        
+        // Données complètes initiales pour les fiches demandées
+        const initialToolDataMap = {
+            "Google Gemini": {
+                name: "Google Gemini",
+                desc: "Assistant IA conversationnel (LLM) développé par Google. Il est multimodal et peut être intégré à l'écosystème Workspace.",
+                type: "LLM Généraliste",
+                level: "Intermédiaire",
+                url: "https://gemini.google.com/",
+                cost: "Freemium",
+                dataProt: "Standard",
+                instAccess: "Oui (Compte)",
+                cpuList: [
+                    { comp: "C6 Numérique", val: "Aide à la recherche d'informations éthique, permet de planifier des séquences de cours ou générer des idées d'activités." },
+                    { comp: "C2 Conception pédagogique", val: "Permet de générer des scénarios pédagogiques basés sur des critères précis." }
+                ],
+                mesList: [
+                    { domain: "Pensée critique", prog: "Analyser", val: "Nécessite de valider les sources, croiser les informations et déjouer les hallucinations." },
+                    { domain: "Agentivité humaine", prog: "Utiliser", val: "L'utilisateur doit garder le contrôle sur le résultat et exercer son jugement final." },
+                    { domain: "Fondements techniques", prog: "Comprendre", val: "Permet de discuter des concepts de LLM et de transformeurs." }
+                ],
+                resources: { 
+                    url: [{ type: 'link', label: 'Politique de confidentialité Google', value: 'https://policies.google.com/privacy' }], 
+                    cost: [], dataProt: [], instAccess: [] 
+                }
+            },
+            "NotebookLM": {
+                name: "NotebookLM",
+                desc: "LLM personnel de Google qui analyse les documents téléchargés par l'utilisateur (Drive, PDF) pour générer des résumés, des questions, des plans et des 'Sources' vérifiables.",
+                type: "Recherche & Analyse Scientifique",
+                level: "Intermédiaire",
+                url: "https://notebooklm.google.com/",
+                cost: "Gratuit",
+                dataProt: "Élevée", // Axé sur la confidentialité des documents personnels
+                instAccess: "Oui (Compte)",
+                cpuList: [
+                    { comp: "C1 Planification pédagogique", val: "Synthétise et organise des documents sources pour faciliter la planification de cours (objectifs, ressources)." },
+                    { comp: "C4 Évaluation", val: "Génère des questions d'étude, des flashcards ou des quiz basés sur le contenu des documents pour l'auto-évaluation." },
+                    { comp: "C7 Recherche/Encadrement", val: "Permet aux étudiants de cycles supérieurs de gérer et d'analyser leur revue de littérature de manière structurée." }
+                ],
+                mesList: [
+                    { domain: "Pensée critique", prog: "Analyser", val: "Encourage la vérification des sources intégrées pour chaque sortie générée, luttant contre les hallucinations." },
+                    { domain: "Usages en contexte", prog: "Utiliser", val: "Se concentre sur l'analyse de corpus spécifique, ce qui force l'utilisateur à définir une intention claire et des limites." }
+                ],
+                resources: { url: [], cost: [], dataProt: [{ type: 'note', label: 'Politique de confidentialité', value: 'Les documents chargés sont privés et non utilisés pour l\'entraînement du modèle.' }], instAccess: [] }
+            },
+            "ChatGPT": {
+                name: "ChatGPT",
+                desc: "Modèle de langage conversationnel d'OpenAI. Performant pour la génération de texte, de code, le résumé, et l'interaction conversationnelle.",
+                type: "LLM Généraliste",
+                level: "Novice",
+                url: "https://chatgpt.com/",
+                cost: "Freemium",
+                dataProt: "À risque", // Selon la version gratuite/paramètres d'entraînement
+                instAccess: "Perso",
+                cpuList: [
+                    { comp: "C2 Conception pédagogique", val: "Aide rapide à la génération de scénarios pédagogiques, d'exemples, d'exercices ou de canevas d'évaluation." },
+                    { comp: "C6 Numérique", val: "Représente un outil d'innovation majeur à intégrer dans les activités d'apprentissage des étudiants." }
+                ],
+                mesList: [
+                    { domain: "Agentivité humaine", prog: "Comprendre", val: "Nécessite d'éduquer les étudiants sur la dépendance et le risque de substitution cognitive." },
+                    { domain: "Éthique", prog: "Comprendre", val: "Soulève des questions sur le plagiat (intégrité intellectuelle) et les biais du contenu généré." },
+                    { domain: "Pensée critique", prog: "Analyser", val: "Obligation de vérifier les faits (hallucinations) et de reformuler le résultat." }
+                ],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            },
+            "Poe": {
+                name: "Poe",
+                desc: "Plateforme d'agrégation de Quora qui offre un accès unifié à plusieurs grands modèles de langage (ChatGPT, Claude, Mistral, Llama, etc.).",
+                type: "LLM Généraliste",
+                level: "Intermédiaire",
+                url: "https://poe.com/",
+                cost: "Freemium",
+                dataProt: "Standard",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C6 Numérique", val: "Outil idéal pour faire explorer et comparer différentes architectures de modèles par les étudiants." },
+                    { comp: "C2 Conception pédagogique", val: "Permet de tester rapidement l'efficacité de prompts sur différents moteurs pour un même objectif." }
+                ],
+                mesList: [
+                    { domain: "Fondements techniques", prog: "Analyser", val: "Encourage la comparaison directe des forces et faiblesses des différents LLM." },
+                    { domain: "Usages en contexte", prog: "Utiliser", val: "L'utilisateur choisit le modèle le plus approprié pour son intention (écriture créative vs. analyse logique)." }
+                ],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            },
+            "Suno": {
+                name: "Suno",
+                desc: "Outil de génération de musique et de chansons complètes (paroles et instrumentale) à partir de commandes textuelles simples.",
+                type: "Création Visuelle/Audio",
+                level: "Novice",
+                url: "https://www.suno.ai/",
+                cost: "Freemium",
+                dataProt: "Standard",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C2 Conception pédagogique", val: "Permet de créer rapidement des supports d'apprentissage originaux et engageants (jingles, chansons pédagogiques)." },
+                    { comp: "C6 Numérique", val: "Utilisation d'IA pour l'innovation et la création de nouveaux types de ressources audio." }
+                ],
+                mesList: [
+                    { domain: "Éthique", prog: "Comprendre", val: "Nécessite d'aborder les questions de droits d'auteur, de licence d'utilisation et d'intégrité (modèles d'artistes)." },
+                    { domain: "Usages en contexte", prog: "Créer", val: "Définit les intentions créatives et le rôle de l'humain dans la curation du produit final." }
+                ],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            },
+            "Elicit": {
+                name: "Elicit",
+                desc: "Assistant de recherche qui trouve, résume et organise des articles scientifiques pour répondre à une question de recherche.",
+                type: "Recherche & Analyse Scientifique",
+                level: "Avancé",
+                url: "https://elicit.com/",
+                cost: "Freemium",
+                dataProt: "Standard",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C7 Recherche/Encadrement", val: "Accélère la revue de littérature, l'identification de thèmes de recherche et l'analyse de corpus de publications pour les étudiants." },
+                    { comp: "C4 Évaluation", val: "Permet de générer des questions basées sur des articles pour valider la compréhension des concepts scientifiques par les étudiants." }
+                ],
+                mesList: [
+                    { domain: "Pensée critique", prog: "Analyser", val: "Apprend aux étudiants à ne pas se fier au résumé de l'IA sans lire l'article source et à analyser la méthodologie." },
+                    { domain: "Fondements techniques", prog: "Comprendre", val: "Explique l'importance des sources de données et de la méthode d'extraction pour la fiabilité scientifique." }
+                ],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            },
+            "Mistral": {
+                name: "Mistral",
+                desc: "Modèles de langage français, souvent privilégiés pour leur nature open-source et leurs performances élevées. Le Chat est une interface simple pour les explorer.",
+                type: "LLM Généraliste",
+                level: "Intermédiaire",
+                url: "https://mistral.ai/chat/",
+                cost: "Gratuit",
+                dataProt: "Standard",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C6 Numérique", val: "Utilisation de modèles alternatifs et souvent plus éthiques que les géants américains (aspect souveraineté numérique)." },
+                    { comp: "C1 Planification pédagogique", val: "Très performant pour la structuration de longs textes, ce qui facilite l'organisation des contenus pédagogiques." }
+                ],
+                mesList: [
+                    { domain: "Fondements techniques", prog: "Comprendre", val: "Le statut Open Source permet de discuter des enjeux de la transparence et de la communauté des développeurs." },
+                    { domain: "Éthique", prog: "Analyser", val: "Permet de comparer les biais et les politiques d'utilisation des modèles propriétaires vs. modèles ouverts." }
+                ],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            },
+            "Scispace": {
+                name: "Scispace",
+                desc: "Assistant de lecture et de compréhension de PDF scientifiques, permettant de poser des questions précises sur le contenu d'un article et d'expliquer les termes techniques.",
+                type: "Recherche & Analyse Scientifique",
+                level: "Intermédiaire",
+                url: "https://scispace.net/",
+                cost: "Freemium",
+                dataProt: "Standard",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C7 Recherche/Encadrement", val: "Soutien à la compréhension des articles complexes et à l'accélération de la lecture critique dans le cadre de travaux de recherche." },
+                    { comp: "C3 Intervention pédagogique", val: "Facilite l'explication de concepts complexes tirés de sources primaires aux étudiants." }
+                ],
+                mesList: [
+                    { domain: "Pensée critique", prog: "Analyser", val: "Permet de vérifier la capacité de l'IA à extraire des faits précis du document, encourageant l'utilisateur à naviguer dans le PDF." },
+                    { domain: "Usages en contexte", prog: "Utiliser", val: "Appliquer l'outil pour un objectif très spécifique (compréhension vs. synthèse)." }
+                ],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            },
+            "Veo": {
+                name: "Veo",
+                desc: "Modèle de génération vidéo par Google DeepMind, capable de créer des séquences vidéo haute définition à partir de commandes textuelles. (Accès limité pour le moment).",
+                type: "Création Visuelle/Audio",
+                level: "Avancé",
+                url: "https://deepmind.google/technologies/veo/",
+                cost: "À vérifier",
+                dataProt: "Standard",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C2 Conception pédagogique", val: "Création potentielle de scénarios ou de mini-vidéos explicatives sur mesure pour illustrer des concepts complexes." },
+                    { comp: "C6 Numérique", val: "Représente le potentiel d'innovation maximale pour la production de ressources audiovisuelles sans expertise technique." }
+                ],
+                mesList: [
+                    { domain: "Éthique", prog: "Analyser", val: "Soulève les enjeux de 'deepfakes', d'authenticité des médias et de la désinformation à grande échelle." },
+                    { domain: "Fondements techniques", prog: "Comprendre", val: "Nécessite d'expliquer les concepts de modèles génératifs et l'impact de l'entraînement sur les résultats." }
+                ],
+                resources: { url: [], cost: [{ type: 'note', label: 'Statut du coût', value: 'Le modèle est encore en développement / accès limité et son modèle de tarification final n\'est pas encore public.' }], dataProt: [], instAccess: [] }
+            },
+            "Copilot": {
+                name: "Copilot",
+                desc: "Assistant IA de Microsoft intégré à l'écosystème Windows et M365 (Word, PowerPoint, Excel, etc.). Axé sur la productivité et la création de contenu.",
+                type: "LLM Généraliste",
+                level: "Novice",
+                url: "https://copilot.microsoft.com/",
+                cost: "Freemium",
+                dataProt: "Standard",
+                instAccess: "Oui (Compte)",
+                cpuList: [
+                    { comp: "C1 Planification pédagogique", val: "Permet de générer des brouillons de documents, des présentations et des plans de cours à partir de notes existantes." },
+                    { comp: "C6 Numérique", val: "Intégration éthique du numérique pour automatiser des tâches routinières, libérant du temps pour l'enseignement." }
+                ],
+                mesList: [
+                    { domain: "Agentivité humaine", prog: "Comprendre", val: "Nécessite de délimiter l'apport de l'IA (génération) et le rôle humain (révision, contextualisation)." },
+                    { domain: "Usages en contexte", prog: "Utiliser", val: "Application pratique pour la productivité personnelle de l'enseignant et l'aide à la conception de matériaux." }
+                ],
+                resources: { url: [], cost: [], dataProt: [{ type: 'note', label: 'Conformité institutionnelle', value: 'L\'utilisation de la version M365 Copilot nécessite une licence institutionnelle spécifique et une politique de confidentialité validée.' }], instAccess: [] }
+            },
+            "Perplexity": {
+                name: "Perplexity",
+                desc: "Moteur de recherche conversationnel qui fournit des réponses synthétisées, sourcées par des citations en temps réel provenant du web.",
+                type: "Recherche & Analyse Scientifique",
+                level: "Intermédiaire",
+                url: "https://www.perplexity.ai/",
+                cost: "Freemium",
+                dataProt: "Standard",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C7 Recherche/Encadrement", val: "Offre une première approche rapide de sujets de recherche en fournissant une base d'articles et de liens pertinents." },
+                    { comp: "C2 Conception pédagogique", val: "Peut aider à trouver des informations factuelles et des exemples concrets pour enrichir le contenu de cours." }
+                ],
+                mesList: [
+                    { domain: "Pensée critique", prog: "Analyser", val: "Le format de réponse basé sur les sources encourage les étudiants à remonter à la source et à vérifier les citations." },
+                    { domain: "Fondements techniques", prog: "Comprendre", val: "Explique le fonctionnement du RAG (Retrieval-Augmented Generation) et l'importance du web comme source de données." }
+                ],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            },
+            "Claude": {
+                name: "Claude",
+                desc: "LLM développé par Anthropic, réputé pour sa capacité à gérer de très longs documents et son engagement éthique (IA alignée).",
+                type: "LLM Généraliste",
+                level: "Avancé",
+                url: "https://claude.ai/",
+                cost: "Freemium",
+                dataProt: "Élevée",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C1 Planification pédagogique", val: "Excellente gestion de longs textes réglementaires ou de programmes pour faciliter la planification et l'alignement." },
+                    { comp: "C4 Évaluation", val: "Permet d'analyser de longues productions étudiantes (mémoires, rapports) pour générer des synthèses d'erreurs et des pistes de rétroaction." }
+                ],
+                mesList: [
+                    { domain: "Éthique", prog: "Analyser", val: "Le modèle est spécifiquement conçu selon des principes d'IA éthique, permettant une étude de cas sur l'alignement et les garde-fous." },
+                    { domain: "Usages en contexte", prog: "Utiliser", val: "Utilisation optimale pour les tâches nécessitant une grande quantité de contexte (analyse fine de documents)." }
+                ],
+                resources: { url: [], cost: [], dataProt: [{ type: 'link', label: 'Charte d\'éthique Anthropic', value: 'https://www.anthropic.com/responsible-ai' }], instAccess: [] }
+            },
+            "Consensus": {
+                name: "Consensus",
+                desc: "Moteur de recherche alimenté par l'IA qui extrait des conclusions directement à partir de la recherche scientifique. Idéal pour obtenir une réponse basée sur le consensus académique.",
+                type: "Recherche & Analyse Scientifique",
+                level: "Intermédiaire",
+                url: "https://consensus.app/",
+                cost: "Freemium",
+                dataProt: "Élevée",
+                instAccess: "Non",
+                cpuList: [
+                    { comp: "C7 Recherche/Encadrement", val: "Valide les hypothèses de recherche et fournit un aperçu rapide du consensus scientifique sur un sujet donné." },
+                    { comp: "C1 Planification pédagogique", val: "Aide l'enseignant à s'assurer que ses contenus de cours sont basés sur des données de recherche actualisées (C1.2)." }
+                ],
+                mesList: [
+                    { domain: "Pensée critique", prog: "Analyser", val: "Le résultat 'Consensus' force l'utilisateur à évaluer si le consensus est suffisant ou s'il existe des controverses." },
+                    { domain: "Fondements techniques", prog: "Comprendre", val: "Démontre la valeur d'une source de données spécialisée (corpus académique) par rapport à un web généraliste." }
+                ]
+            }
+        };
+
+
+        let toolsLibrary = {};
+        let userData = {};
+        let currentToolKey = "Copilot"; // Démarrer avec Copilot
+        let currentResField = "";
+
+        // --- LOGIQUE DE PERSISTENCE (LocalStorage) ---
+
+        function saveAllData() {
+            localStorage.setItem('customToolsLibrary', JSON.stringify(toolsLibrary));
+            localStorage.setItem('userData', JSON.stringify(userData));
+        }
+        
+        function init() {
+            // 1. Load Library
+            const savedLib = localStorage.getItem('customToolsLibrary');
+            toolsLibrary = savedLib ? JSON.parse(savedLib) : JSON.parse(JSON.stringify(defaultToolsLibrary));
+
+            // 2. Load User Data
+            const savedData = localStorage.getItem('userData');
+            userData = savedData ? JSON.parse(savedData) : {}; 
+            
+            // 3. Populate missing data with initial Tool Data Map, prioritizing stored data if it exists
+            Object.keys(initialToolDataMap).forEach(key => {
+                if (!userData[key]) {
+                    userData[key] = initialToolDataMap[key];
+                } else {
+                    // Ensures that even if data exists, if an initial map key is missing from the saved data, it is added (e.g., a new resource field).
+                    userData[key] = { ...initialToolDataMap[key], ...userData[key] };
+                }
+                // Ensure resources property exists on loaded data
+                if(!userData[key].resources) userData[key].resources = { url: [], cost: [], dataProt: [], instAccess: [] };
+            });
+
+
+            // 4. Determine current tool key
+            if (!currentToolKey || !Object.keys(userData).includes(currentToolKey)) {
+                const firstGroup = Object.values(toolsLibrary)[0];
+                if (firstGroup && firstGroup.length > 0) currentToolKey = firstGroup[0];
+            }
+
+            // 5. Render UI
+            renderDropdown();
+            if (currentToolKey) {
+                document.getElementById('globalToolSelector').value = currentToolKey;
+                loadTool(currentToolKey);
+            }
+            
+            // 6. Show guide on first run
+            if (!localStorage.getItem('guideShown')) {
+                openAbout();
+                localStorage.setItem('guideShown', 'true');
+            }
+        }
+
+        // --- LOGIQUE DE MISE À JOUR & PRÉVISUALISATION ---
+
+        function saveAndPreview() {
+            const cpuList = Array.from(document.querySelectorAll('#cpuListContainer .dynamic-row')).map(row => ({
+                comp: row.querySelector('.cpu-comp').value, val: row.querySelector('.cpu-val').value
+            })).filter(item => item.comp || item.val); 
+            
+            const mesList = Array.from(document.querySelectorAll('#mesListContainer .dynamic-row')).map(row => ({
+                domain: row.querySelector('.mes-domain').value, prog: row.querySelector('.mes-prog').value, val: row.querySelector('.mes-val').value
+            })).filter(item => item.domain || item.val); 
+
+            const existingRes = (userData[currentToolKey] && userData[currentToolKey].resources) ? userData[currentToolKey].resources : { url: [], cost: [], dataProt: [], instAccess: [] };
+
+            const data = {
+                name: document.getElementById('toolName').value,
+                desc: document.getElementById('toolDesc').value,
+                type: document.getElementById('toolType').value,
+                level: document.getElementById('toolLevel').value,
+                url: document.getElementById('toolUrl').value,
+                cost: document.getElementById('toolCost').value,
+                dataProt: document.getElementById('toolData').value,
+                instAccess: document.getElementById('toolInstAccess').value,
+                cpuList: cpuList, mesList: mesList, resources: existingRes
+            };
+            userData[currentToolKey] = data;
+            updatePreview(data);
+            saveAllData(); // Sauvegarde automatique
+        }
+
+        function createDefaultData(name) {
+            let defaultType = "LLM Généraliste";
+            for (const [group, tools] of Object.entries(toolsLibrary)) {
+                if (tools.includes(name)) {
+                    if (group.includes("Recherche")) defaultType = "Recherche & Analyse Scientifique";
+                    if (group.includes("Audio")) defaultType = "Création Visuelle/Audio";
+                    if (group.includes("Questionnement")) defaultType = "Questionnement/Évaluation";
+                }
+            }
+            return {
+                name: name, desc: "", type: defaultType, level: "Novice",
+                url: "", cost: "Freemium", dataProt: "À vérifier", instAccess: "À vérifier",
+                cpuList: [{ comp: "", val: "" }],
+                mesList: [{ domain: "", prog: "Comprendre", val: "" }],
+                resources: { url: [], cost: [], dataProt: [], instAccess: [] }
+            };
+        }
+
+        function loadTool(toolName) {
+            currentToolKey = toolName;
+            const selector = document.getElementById('globalToolSelector');
+            let sheetId = "#0.00";
+            const selectedOption = Array.from(selector.options).find(o => o.value === toolName);
+            if(selectedOption) {
+                 sheetId = selectedOption.dataset.sheetId; 
+            }
+            document.getElementById('currentSheetId').textContent = sheetId;
+            document.getElementById('prevSheetId').textContent = sheetId;
+
+            // Use the data map if not in userData (should not happen after init, but safety check)
+            if (!userData[toolName]) {
+                 userData[toolName] = initialToolDataMap[toolName] || createDefaultData(toolName);
+            }
+            
+            const data = userData[toolName];
+            if(!data.resources) data.resources = { url: [], cost: [], dataProt: [], instAccess: [] };
+
+            document.getElementById('toolName').value = data.name;
+            document.getElementById('toolDesc').value = data.desc;
+            document.getElementById('toolType').value = data.type;
+            document.getElementById('toolLevel').value = data.level;
+            document.getElementById('toolUrl').value = data.url;
+            document.getElementById('toolCost').value = data.cost;
+            document.getElementById('toolData').value = data.dataProt;
+            document.getElementById('toolInstAccess').value = data.instAccess;
+
+            const cpuContainer = document.getElementById('cpuListContainer');
+            cpuContainer.innerHTML = '';
+            // Filter out empty rows but ensure at least one for new input
+            const cpuList = data.cpuList.filter(item => item.comp || item.val.length > 0);
+            (cpuList.length === 0 ? [{ comp: "", val: "" }] : cpuList).forEach(item => renderCpuRow(item));
+
+            const mesContainer = document.getElementById('mesListContainer');
+            mesContainer.innerHTML = '';
+            // Filter out empty rows but ensure at least one for new input
+            const mesList = data.mesList.filter(item => item.domain || item.val.length > 0);
+            (mesList.length === 0 ? [{ domain: "", prog: "Comprendre", val: "" }] : mesList).forEach(item => renderMesRow(item));
+
+            updatePreview(data);
+        }
+
+        function switchTool(newToolName) {
+            currentToolKey = newToolName;
+            document.getElementById('globalToolSelector').value = newToolName;
+            loadTool(newToolName);
+        }
+        
+        // --- LOGIQUE D'AFFICHAGE DU SCORE ---
+
+        function calculateQualityScore(data) {
+            let score = 0;
+            // A. Critères Techniques (Max 40 pts)
+            if (data.dataProt.includes('Élevée')) score += 20; else if (data.dataProt === 'Standard') score += 10;
+            if (data.instAccess.includes('Oui') || data.instAccess.includes('Compte')) score += 10; else if (data.instAccess === 'Perso') score += 5;
+            if (data.cost === 'Gratuit' || data.cost.includes('Licence')) score += 10; else if (data.cost === 'Freemium') score += 5;
+            
+            // B. Richesse (Max 60 pts)
+            let validCpuCount = 0; data.cpuList.forEach(item => { if (item.comp && item.val.length > 5) validCpuCount++; });
+            let validMesCount = 0; data.mesList.forEach(item => { if (item.domain && item.val.length > 5) validMesCount++; });
+            
+            let contentScore = (validCpuCount * 10) + (validMesCount * 10);
+            
+            // Bonus Synergie
+            if (validCpuCount > 0 && validMesCount > 0) contentScore = Math.round(contentScore * 1.5);
+            
+            if (contentScore > 60) contentScore = 60;
+            score += contentScore;
+            
+            return Math.min(score, 100);
+        }
+
+        function updateScoreBadge(score) {
+            const badgeVal = document.getElementById('scoreValue');
+            const badgeBorder = document.getElementById('scoreBadgeBorder');
+            badgeVal.innerText = score;
+            let color = "#ef4444"; // Red (default)
+            if (score >= 80) { color = "#22c55e"; badgeVal.className = "text-xl font-extrabold text-green-600 leading-none"; } 
+            else if (score >= 50) { color = "#eab308"; badgeVal.className = "text-xl font-extrabold text-yellow-600 leading-none"; } 
+            else { badgeVal.className = "text-xl font-extrabold text-red-600 leading-none"; }
+            badgeBorder.style.borderColor = color;
+        }
+
+        function updatePreview(data) {
+            document.getElementById('prevName').innerText = data.name || "Outil";
+            document.getElementById('prevDesc').innerText = data.desc || "Description...";
+            document.getElementById('prevType').innerText = data.type;
+            document.getElementById('prevLevel').innerText = data.level;
+            document.getElementById('prevUrlText').innerText = data.url || "—";
+            
+            updateScoreBadge(calculateQualityScore(data));
+            
+            const prevCpu = document.getElementById('prevCpuContainer');
+            // Show only rows with content (CPU)
+            const validCpu = data.cpuList.filter(item => item.comp && item.val.length > 5);
+            if (validCpu.length === 0) prevCpu.innerHTML = '<p class="text-sm text-gray-400 italic">Aucune compétence renseignée.</p>';
+            else prevCpu.innerHTML = validCpu.map(item => `<div class="border-l-4 border-green-200 pl-3"><h3 class="text-green-700 font-bold text-md">${item.comp || "Compétence..."}</h3><p class="text-sm text-gray-600 leading-relaxed">${item.val || "..."}</p></div>`).join('');
+            
+            const prevMes = document.getElementById('prevMesContainer');
+            // Show only rows with content (MES)
+            const validMes = data.mesList.filter(item => item.domain && item.val.length > 5);
+            if (validMes.length === 0) prevMes.innerHTML = '<p class="text-sm text-gray-400 italic">Aucune littératie renseignée.</p>';
+            else prevMes.innerHTML = validMes.map(item => `<div class="border-l-4 border-purple-200 pl-3"><div class="flex items-center gap-2 mb-1"><h3 class="text-purple-700 font-bold text-md">${item.domain || "Domaine..."}</h3><span class="text-[10px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded uppercase font-semibold tracking-wide">${item.prog}</span></div><p class="text-sm text-gray-600 leading-relaxed">${item.val || "..."}</p></div>`).join('');
+            
+            const criteriaList = document.getElementById('criteriaList');
+            criteriaList.innerHTML = "";
+            const getResHtml = (field) => {
+                const list = data.resources && data.resources[field] ? data.resources[field] : [];
+                if(list.length === 0) return "";
+                return list.map(r => {
+                    let iconClass = "fa-link"; let badgeClass = "res-link"; 
+                    if(r.type === 'file') { iconClass = "fa-file-pdf"; badgeClass = "res-file"; } 
+                    if(r.type === 'note') { iconClass = "fa-sticky-note"; badgeClass = "res-note"; }
+                    let href = (r.type === 'link' || r.type === 'file') ? `href="${r.value}" target="_blank"` : ""; 
+                    let title = (r.type === 'note') ? `title="${r.value}"` : `title="${r.label}"`;
+                    if(r.type === 'note') return `<span class="res-badge ${badgeClass} cursor-help" ${title}><i class="fas ${iconClass}"></i> ${r.label}</span>`; 
+                    else return `<a ${href} class="res-badge ${badgeClass}" ${title}><i class="fas ${iconClass}"></i> ${r.label}</a>`;
+                }).join(" ");
+            };
+            criteriaList.innerHTML += `<li class="flex flex-wrap items-center gap-2"><span class="font-semibold text-gray-800 w-24">Accessibilité :</span> <span>${data.instAccess}</span><div class="flex flex-wrap gap-1 ml-2">${getResHtml('instAccess')}</div></li><li class="flex flex-wrap items-center gap-2"><span class="font-semibold text-gray-800 w-24">Données :</span> <span>${data.dataProt}</span><div class="flex flex-wrap gap-1 ml-2">${getResHtml('dataProt')}</div></li><li class="flex flex-wrap items-center gap-2"><span class="font-semibold text-gray-800 w-24">Coût :</span> <span>${data.cost}</span><div class="flex flex-wrap gap-1 ml-2">${getResHtml('cost')}</div></li><li class="flex flex-wrap items-center gap-2"><span class="font-semibold text-gray-800 w-24">URL Sup. :</span> <span>${data.url ? '(Voir lien)' : 'N/A'}</span><div class="flex flex-wrap gap-1 ml-2">${getResHtml('url')}</div></li>`;
+        }
+        
+        // --- LOGIQUE LECTEUR/MODALS ---
+
+        function openFrameworks(defaultTab = 'cpu') {
+            document.getElementById('aboutModal').classList.add('hidden');
+            document.getElementById('frameworksModal').classList.remove('hidden');
+            showDoc(defaultTab);
+        }
+
+        function closeFrameworks() {
+            document.getElementById('frameworksModal').classList.add('hidden');
+        }
+
+        function showDoc(docKey) {
+            const nav = document.getElementById('docNav');
+            const content = document.getElementById('docContent');
+            const tabCpu = document.getElementById('tab-cpu');
+            const tabMes = document.getElementById('tab-mes');
+
+            // Update Tabs
+            if(docKey === 'cpu') {
+                tabCpu.classList.add('text-blue-600', 'border-blue-600');
+                tabMes.classList.remove('text-blue-600', 'border-blue-600');
+            } else {
+                tabMes.classList.add('text-blue-600', 'border-blue-600');
+                tabCpu.classList.remove('text-blue-600', 'border-blue-600');
+            }
+
+            // Build Nav
+            const items = docsData[docKey];
+            nav.innerHTML = items.map(item => 
+                `<a onclick="scrollToContent('${item.id}', '${docKey}')" class="doc-nav-item" id="nav-${item.id}">${item.title}</a>`
+            ).join('');
+
+            // Build Content
+            content.innerHTML = items.map(item => 
+                `<div id="content-${item.id}" class="mb-12 border-b pb-8 animate-fade-in">${item.content}</div>`
+            ).join('');
+            
+            // Scroll to top
+            content.scrollTop = 0;
+        }
+
+        function scrollToContent(id, docKey) {
+            document.querySelectorAll('.doc-nav-item').forEach(el => el.classList.remove('active'));
+            document.getElementById(`nav-${id}`).classList.add('active');
+            document.getElementById(`content-${id}`).scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // --- LOGIQUE DYNAMIQUES (CPU/MES Rows) ---
+
+        function renderDropdown() {
+            const selector = document.getElementById('globalToolSelector');
+            const currentVal = selector.value;
+            selector.innerHTML = "";
+            let groupIndex = 1;
+            for (const [group, tools] of Object.entries(toolsLibrary)) {
+                const optgroup = document.createElement('optgroup');
+                optgroup.label = group;
+                let toolIndex = 1;
+                tools.forEach(tool => {
+                    const option = document.createElement('option');
+                    option.value = tool;
+                    const sheetId = `Fiche #${groupIndex}.${toolIndex.toString().padStart(2, '0')}`;
+                    option.text = `${sheetId} - ${tool}`;
+                    option.dataset.sheetId = sheetId;
+                    optgroup.appendChild(option);
+                    toolIndex++;
+                });
+                selector.appendChild(optgroup);
+                groupIndex++;
+            }
+            if (currentVal && Array.from(selector.options).some(o => o.value === currentVal)) selector.value = currentVal;
+        }
+
+        function addCpuRow() { renderCpuRow({ comp: "", val: "" }); saveAndPreview(); }
+        function renderCpuRow(item) {
+            const container = document.getElementById('cpuListContainer');
+            const div = document.createElement('div'); div.className = "dynamic-row bg-green-50 p-3 rounded border border-green-100 relative group";
+            div.innerHTML = `<button onclick="deleteRow(this)" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 transition opacity-0 group-hover:opacity-100"><i class="fas fa-trash-alt"></i></button><div class="mb-2 pr-6"><select class="cpu-comp w-full border rounded p-1 text-sm bg-white" onchange="saveAndPreview()"><option value="">Sélectionner compétence...</option><optgroup label="Enseignement"><option value="C1 Planification pédagogique" ${item.comp==="C1 Planification pédagogique"?'selected':''}>C1 Planification</option><option value="C2 Conception pédagogique" ${item.comp==="C2 Conception pédagogique"?'selected':''}>C2 Conception</option><option value="C3 Intervention pédagogique" ${item.comp==="C3 Intervention pédagogique"?'selected':''}>C3 Intervention</option><option value="C4 Évaluation" ${item.comp==="C4 Évaluation"?'selected':''}>C4 Évaluation</option><option value="C6 Numérique" ${item.comp==="C6 Numérique"?'selected':''}>C6 Numérique</option></optgroup><optgroup label="Autres"><option value="C5 Collaboration" ${item.comp==="C5 Collaboration"?'selected':''}>C5 Collaboration</option><option value="C7 Recherche/Encadrement" ${item.comp==="C7 Recherche/Encadrement"?'selected':''}>C7 Recherche/Encadrement</option><option value="C9 Gestion Programme" ${item.comp==="C9 Gestion Programme"?'selected':''}>C9 Gestion Programme</option></optgroup></select></div><div><textarea rows="2" class="cpu-val w-full border rounded p-2 text-sm outline-none" placeholder="Valeur ajoutée..." oninput="saveAndPreview()">${item.val}</textarea></div>`;
+            container.appendChild(div);
+        }
+        function addMesRow() { renderMesRow({ domain: "", prog: "Comprendre", val: "" }); saveAndPreview(); }
+        function renderMesRow(item) {
+            const container = document.getElementById('mesListContainer');
+            const div = document.createElement('div'); div.className = "dynamic-row bg-purple-50 p-3 rounded border border-purple-100 relative group";
+            div.innerHTML = `<button onclick="deleteRow(this)" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 transition opacity-0 group-hover:opacity-100"><i class="fas fa-trash-alt"></i></button><div class="mb-2 pr-6"><select class="mes-domain w-full border rounded p-1 text-sm bg-white" onchange="saveAndPreview()"><option value="">Sélectionner domaine...</option><option value="Agentivité humaine" ${item.domain==="Agentivité humaine"?'selected':''}>Agentivité humaine</option><option value="Éthique" ${item.domain==="Éthique"?'selected':''}>Éthique</option><option value="Pensée critique" ${item.domain==="Pensée critique"?'selected':''}>Pensée critique</option><option value="Fondements techniques" ${item.domain==="Fondements techniques"?'selected':''}>Fondements techniques</option><option value="Usages en contexte" ${item.domain==="Usages en contexte"?'selected':''}>Usages en contexte</option></select></div><div class="flex gap-2 mb-2"><select class="mes-prog w-1/3 border rounded p-1 text-sm bg-white" onchange="saveAndPreview()"><option value="Comprendre" ${item.prog==="Comprendre"?'selected':''}>Comprendre</option><option value="Utiliser" ${item.prog==="Utiliser"?'selected':''}>Utiliser</option><option value="Analyser" ${item.prog==="Analyser"?'selected':''}>Analyser</option><option value="Créer" ${item.prog==="Créer"?'selected':''}>Créer</option></select><textarea rows="1" class="mes-val w-2/3 border rounded p-1 text-sm outline-none" placeholder="Application..." oninput="saveAndPreview()">${item.val}</textarea></div>`;
+            container.appendChild(div);
+        }
+        function deleteRow(btn) { btn.closest('.dynamic-row').remove(); saveAndPreview(); }
+
+        // --- GESTION DES RESSOURCES (Modal) ---
+
+        function openAbout() { document.getElementById('aboutModal').classList.remove('hidden'); }
+        function closeAbout() { document.getElementById('aboutModal').classList.add('hidden'); }
+        
+        function openResourceModal(field, label) {
+            if (!userData[currentToolKey]) userData[currentToolKey] = createDefaultData(currentToolKey);
+            if (!userData[currentToolKey].resources) userData[currentToolKey].resources = { url: [], cost: [], dataProt: [], instAccess: [] };
+            currentResField = field;
+            document.getElementById('resModalTitle').innerText = `Ressources pour : ${label}`;
+            document.getElementById('resourceModal').classList.remove('hidden');
+            document.getElementById('newResLabel').value = "";
+            document.getElementById('newResValue').value = "";
+            renderResourceList();
+        }
+        function closeResourceModal() { document.getElementById('resourceModal').classList.add('hidden'); saveAndPreview(); }
+        function renderResourceList() {
+            const container = document.getElementById('existingResources');
+            container.innerHTML = "";
+            const data = userData[currentToolKey] || createDefaultData(currentToolKey);
+            const list = (data.resources && data.resources[currentResField]) ? data.resources[currentResField] : [];
+            if (list.length === 0) { container.innerHTML = `<p class="text-sm text-gray-400 italic text-center">Aucune ressource associée.</p>`; return; }
+            list.forEach((res, index) => {
+                const div = document.createElement('div');
+                div.className = "flex items-center justify-between bg-gray-50 p-2 rounded border border-gray-200 text-sm";
+                let icon = "fa-link"; if(res.type === 'file') icon = "fa-file-pdf"; if(res.type === 'note') icon = "fa-sticky-note";
+                div.innerHTML = `<div class="flex items-center gap-2 overflow-hidden"><i class="fas ${icon} text-gray-400"></i><div class="flex flex-col truncate"><span class="font-semibold truncate">${res.label}</span><span class="text-xs text-gray-500 truncate">${res.value}</span></div></div><button onclick="deleteResource(${index})" class="text-red-400 hover:text-red-600 ml-2"><i class="fas fa-trash"></i></button>`;
+                container.appendChild(div);
+            });
+        }
+        function addResource() {
+            const type = document.getElementById('newResType').value;
+            const label = document.getElementById('newResLabel').value.trim();
+            const value = document.getElementById('newResValue').value.trim();
+            if (!label || !value) { console.error("Remplir titre et contenu."); return; } // Using console.error instead of alert
+            if (!userData[currentToolKey]) userData[currentToolKey] = createDefaultData(currentToolKey);
+            if (!userData[currentToolKey].resources) userData[currentToolKey].resources = { url: [], cost: [], dataProt: [], instAccess: [] };
+            if (!userData[currentToolKey].resources[currentResField]) userData[currentToolKey].resources[currentResField] = [];
+            userData[currentToolKey].resources[currentResField].push({ type, label, value });
+            renderResourceList();
+            document.getElementById('newResLabel').value = ""; document.getElementById('newResValue').value = "";
+        }
+        function deleteResource(index) {
+            if(userData[currentToolKey]?.resources?.[currentResField]) {
+                userData[currentToolKey].resources[currentResField].splice(index, 1); renderResourceList();
+            }
+        }
+        
+        // --- GESTION DE LA BIBLIOTHÈQUE (Manager Modal) ---
+
+        function openManager() { document.getElementById('toolManagerModal').classList.remove('hidden'); renderManagerContent(); }
+        function closeManager() { document.getElementById('toolManagerModal').classList.add('hidden'); }
+        function renderManagerContent() {
+            const container = document.getElementById('managerContent'); container.innerHTML = "";
+            for (const [groupName, tools] of Object.entries(toolsLibrary)) {
+                const groupDiv = document.createElement('div'); groupDiv.className = "mb-6 border border-gray-200 rounded-lg p-4";
+                groupDiv.innerHTML = `<h4 class="font-bold text-blue-800 mb-3 border-b pb-1">${groupName}</h4>`;
+                const list = document.createElement('div'); list.className = "flex flex-wrap gap-2 mb-3";
+                tools.forEach(tool => {
+                    const chip = document.createElement('span'); chip.className = "bg-gray-100 border border-gray-300 text-gray-700 px-3 py-1 rounded-full text-sm flex items-center gap-2";
+                    chip.innerHTML = `${tool} <button onclick="removeToolFromLib('${groupName}', '${tool}')" class="text-red-400 hover:text-red-600 font-bold">&times;</button>`;
+                    list.appendChild(chip);
+                });
+                groupDiv.appendChild(list);
+                const inputId = `newToolInput-${groupName.replace(/[^a-zA-Z0-9]/g, '')}`;
+                const addDiv = document.createElement('div'); addDiv.className = "flex gap-2 mt-2";
+                addDiv.innerHTML = `<input type="text" id="${inputId}" placeholder="Nouvel outil..." class="flex-1 border rounded px-2 py-1 text-sm"><button onclick="addToolToLib('${groupName}', '${inputId}')" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded text-sm"><i class="fas fa-plus"></i></button>`;
+                groupDiv.appendChild(addDiv); container.appendChild(groupDiv);
+            }
+        }
+        function addToolToLib(groupName, inputId) {
+            const input = document.getElementById(inputId); const newTool = input.value.trim();
+            if (newTool) {
+                // Check if tool already exists anywhere
+                const exists = Object.values(toolsLibrary).flat().includes(newTool);
+                if (!exists) { 
+                    toolsLibrary[groupName].push(newTool); 
+                    saveAllData(); 
+                    renderManagerContent(); 
+                    renderDropdown(); 
+                    switchTool(newTool); 
+                } else { 
+                    console.error("Outil existant."); 
+                }
+            }
+        }
+        function removeToolFromLib(groupName, toolName) {
+            // Using console.log instead of confirm
+            console.log(`Tentative de suppression de "${toolName}".`);
+            
+            // In a real application, we would use a custom modal for confirmation. 
+            // For this environment, we proceed directly or use console error/confirm placeholder
+            if (true) { // Assume confirmation passed
+                toolsLibrary[groupName] = toolsLibrary[groupName].filter(t => t !== toolName); 
+                delete userData[toolName]; // Also remove its data
+                saveAllData(); 
+                renderManagerContent(); 
+                renderDropdown();
+                
+                // Select next tool if current one was deleted
+                if (currentToolKey === toolName) { 
+                    const firstGroup = Object.values(toolsLibrary)[0];
+                    const firstTool = firstGroup && firstGroup.length > 0 ? firstGroup[0] : null; 
+                    if(firstTool) {
+                        switchTool(firstTool); 
+                    } else {
+                        // If all tools are deleted, go back to a safe, non-existent key
+                        currentToolKey = ""; 
+                        loadTool(currentToolKey);
+                    }
+                } else {
+                    // Just reload current tool data to refresh UI if needed
+                    loadTool(currentToolKey);
+                }
+            }
+        }
+        function resetLibrary() { 
+            // Using console.log instead of confirm
+            console.log("Tentative de réinitialisation de la bibliothèque.");
+            
+            if(true) { // Assume confirmation passed
+                localStorage.removeItem('customToolsLibrary');
+                localStorage.removeItem('userData');
+                // Reload the app state to defaults
+                toolsLibrary = JSON.parse(JSON.stringify(defaultToolsLibrary));
+                userData = {}; // Reset user data
+                init(); 
+                renderManagerContent(); 
+                closeManager(); 
+            }
+        }
+
+        // --- CLASSEMENT (Ranking Modal) ---
+        function openRankingModal() { 
+            document.getElementById('rankingModal').classList.remove('hidden'); 
+            generateRankings();
+        }
+        function closeRankingModal() { 
+            document.getElementById('rankingModal').classList.add('hidden'); 
+        }
+
+        function getScoreClass(score) {
+            if (score >= 80) return 'score-high';
+            if (score >= 50) return 'score-medium';
+            return 'score-low';
+        }
+
+        function generateRankings() {
+            const container = document.getElementById('rankingContent');
+            container.innerHTML = '';
+            
+            // 1. Get all tool data with calculated scores
+            const allTools = Object.keys(userData).map(key => {
+                const data = userData[key];
+                return {
+                    name: data.name,
+                    score: calculateQualityScore(data),
+                    level: data.level
+                };
+            });
+
+            // 2. Group tools by category (using the structure of toolsLibrary)
+            const categorizedTools = {};
+            for (const [group, tools] of Object.entries(toolsLibrary)) {
+                // Filter and associate tools with their current score/data
+                const groupTools = tools.map(toolName => {
+                    const tool = allTools.find(t => t.name === toolName);
+                    return tool || { name: toolName, score: 0, level: 'N/A' };
+                });
+
+                // Sort by score (descending)
+                groupTools.sort((a, b) => b.score - a.score);
+
+                // Store the top 3
+                categorizedTools[group] = groupTools.slice(0, 3);
+            }
+
+            // 3. Render HTML for each category's top 3
+            let rankingHtml = '';
+            for (const [group, tools] of Object.entries(categorizedTools)) {
+                rankingHtml += `
+                    <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <h4 class="text-lg font-bold text-indigo-700 mb-3 border-b pb-2">${group}</h4>
+                        <ol class="space-y-3">
+                            ${tools.map((tool, index) => {
+                                // Determine medal/rank
+                                let rankIcon = '';
+                                if (index === 0) rankIcon = '<i class="fas fa-medal text-yellow-500 mr-2"></i>';
+                                else if (index === 1) rankIcon = '<i class="fas fa-medal text-gray-400 mr-2"></i>';
+                                else if (index === 2) rankIcon = '<i class="fas fa-medal text-yellow-800/80 mr-2"></i>';
+                                
+                                const scoreClass = getScoreClass(tool.score);
+
+                                return `
+                                    <li class="flex items-center justify-between text-sm p-2 bg-white rounded shadow-sm border-l-4 border-indigo-200">
+                                        <div class="flex items-center truncate">
+                                            <span class="font-bold text-gray-700 mr-2 w-5 text-center">${index + 1}.</span>
+                                            ${rankIcon}
+                                            <span class="truncate">${tool.name}</span>
+                                        </div>
+                                        <div class="flex items-center gap-2 flex-shrink-0">
+                                            <span class="text-xs font-medium text-gray-500">${tool.level}</span>
+                                            <span class="ranking-score-badge ${scoreClass}">${tool.score}</span>
+                                        </div>
+                                    </li>
+                                `;
+                            }).join('')}
+                        </ol>
+                    </div>
+                `;
+            }
+
+            if (rankingHtml === '') {
+                container.innerHTML = '<p class="text-gray-500 text-center col-span-full">Aucun outil trouvé ou classifié.</p>';
+            } else {
+                container.innerHTML = rankingHtml;
+            }
+        }
+
+        // --- EXPORT / IMPORT ---
+
+        async function copyAsMarkdown() {
+            const data = userData[currentToolKey] || createDefaultData(currentToolKey);
+            const score = calculateQualityScore(data);
+            let cpuBlock = ""; data.cpuList.forEach(item => { if(item.comp && item.val) cpuBlock += `- **${item.comp}** : ${item.val}\n`; });
+            let mesBlock = ""; data.mesList.forEach(item => { if(item.domain && item.val) mesBlock += `- **${item.domain}** (${item.prog}) : ${item.val}\n`; });
+            const getResMd = (field) => { const list = data.resources?.[field] || []; if(list.length === 0) return ""; return list.map(r => `[${r.type === 'note' ? 'Note' : 'Lien'}: ${r.label}](${r.value})`).join(", "); };
+            const md = `# Fiche Outil : ${data.name} (Score: ${score}/100)\n\n**Type:** ${data.type} | **Niveau:** ${data.level}\n\n${data.desc}\n\n## 1. Alignement Pédagogique (CPU)\n${cpuBlock || "(Aucune donnée)"}\n\n## 2. Littératie IA (MES)\n${mesBlock || "(Aucune donnée)"}\n\n## Infos Pratiques & Ressources\n- URL: ${data.url} ${getResMd('url')}\n- Coût: ${data.cost} ${getResMd('cost')}\n- Données: ${data.dataProt} ${getResMd('dataProt')}\n- Accès: ${data.instAccess} ${getResMd('instAccess')}`;
+            try { 
+                await navigator.clipboard.writeText(md); 
+                const btn = document.getElementById('copyBtnLabel'); 
+                btn.textContent = "Copié !"; 
+                setTimeout(() => btn.textContent = "Copier", 1500); 
+            } catch(e) { 
+                console.error("Erreur copie clipboard", e); // Using console.error instead of alert
+            }
+        }
+
+        function exportData() {
+            const data = {
+                toolsLibrary: toolsLibrary,
+                userData: userData
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'matrice_cadres_croises.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importData(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.toolsLibrary && data.userData) {
+                        toolsLibrary = data.toolsLibrary;
+                        userData = data.userData;
+                        saveAllData();
+                        
+                        // Refresh UI
+                        renderDropdown();
+                        renderManagerContent(); 
+                        
+                        // Select current tool if exists, else first available
+                        if (!userData[currentToolKey]) {
+                             const firstGroup = Object.values(toolsLibrary)[0];
+                             if (firstGroup && firstGroup.length > 0) currentToolKey = firstGroup[0];
+                        }
+                        document.getElementById('globalToolSelector').value = currentToolKey;
+                        loadTool(currentToolKey);
+
+                        // Using console.log instead of alert
+                        console.log('Données importées avec succès !');
+                    } else {
+                        console.error('Format de fichier invalide. Le fichier doit contenir toolsLibrary et userData.');
+                    }
+                } catch (e) {
+                    console.error('Erreur lors de la lecture du fichier JSON.', e);
+                }
+            };
+            reader.readAsText(file);
+            // Reset input so same file can be selected again
+            input.value = '';
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
